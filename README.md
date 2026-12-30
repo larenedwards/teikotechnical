@@ -7,5 +7,10 @@ make setup
 make pipeline
 make dashboard
 
+If running on windows, may need to run:
+make setup PYTHON=python
+make pipeline PYTHON=python
+make dashboard PYTHON=python
+
 Your local server will start up an instance of the dashboard, connected to your local database.
 Your terminal should provide the localhost where you can view the dashboard - typically http://localhost:8501/.
