@@ -24,7 +24,11 @@ def run_pipeline():
         database_path=DATABASE_PATH
     )
     print(f"Generated Plotly figure with {len(frequency_plot.data)} traces.")
-    print(statistical_conclusions(database_path=DATABASE_PATH))
+    conclusion_summary, population_results = statistical_conclusions(
+        database_path=DATABASE_PATH
+    )
+    print(conclusion_summary)
+    print(population_results.to_string(index=False))
 
     print("\nStage 4: filtered subpopulation data and counts")
     subset_results = query_subset_analysis(

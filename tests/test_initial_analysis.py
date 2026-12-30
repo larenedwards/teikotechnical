@@ -2,14 +2,12 @@
 
 import sqlite3
 import unittest
-from unittest.mock import patch
 
 import pandas as pd
 
 from initial_analysis import (
     DATABASE_PATH,
     SUMMARY_COLUMNS,
-    display_relative_frequency_summary,
     get_relative_frequency_summary,
 )
 
@@ -65,28 +63,6 @@ class RelativeFrequencySummaryTests(unittest.TestCase):
             first_sample_rows["percentage"].sum(),
             100.0,
         )
-
-    def test_display_function_returns_dataframe_for_rendering(self):
-        summary = pd.DataFrame(
-            [
-                {
-                    "sample": "sample001",
-                    "total_count": 100,
-                    "population": "b_cell",
-                    "count": 25,
-                    "percentage": 25.0,
-                }
-            ],
-            columns=SUMMARY_COLUMNS,
-        )
-        with patch(
-            "initial_analysis.get_relative_frequency_summary",
-            return_value=summary,
-        ):
-            result = display_relative_frequency_summary()
-
-        self.assertIs(result, summary)
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

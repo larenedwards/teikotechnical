@@ -24,6 +24,7 @@ CSV_COLUMNS = (
     "monocyte",
 )
 
+#split into four tables to help small queries and avoid duplication of treatment info for each sample.
 CREATE_TABLES = (
     """ CREATE TABLE IF NOT EXISTS Sample_results (
         Sample TEXT PRIMARY KEY,
@@ -76,6 +77,7 @@ INSERT INTO Treatment_info (Subject, Condition, Treatment, Response)
 VALUES (?, ?, ?, ?)
 """
 
+#loading data into .db file
 def load_data():
     directory = Path(__file__).resolve().parent
     csv_path = directory / "cell-count.csv"

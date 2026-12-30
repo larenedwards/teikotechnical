@@ -16,7 +16,7 @@ POPULATIONS = (
 )
 SUMMARY_COLUMNS = ("sample", "total_count", "population", "count", "percentage")
 
-
+#part 1: calculating relative frequencies.
 def get_relative_frequency_summary(database_path=DATABASE_PATH):
     """Return one relative-frequency row per sample and cell population."""
     population_query_columns = ", ".join(
@@ -73,11 +73,5 @@ def get_relative_frequency_summary(database_path=DATABASE_PATH):
     )
     return summary.loc[:, SUMMARY_COLUMNS].reset_index(drop=True)
 
-
-def display_relative_frequency_summary(database_path=DATABASE_PATH):
-    """Return the summary DataFrame for notebook or console display."""
-    return get_relative_frequency_summary(database_path)
-
-
 if __name__ == "__main__":
-    print(display_relative_frequency_summary().head(10))
+    print(get_relative_frequency_summary().head(10))

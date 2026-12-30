@@ -73,9 +73,12 @@ class FilteredRelativeFrequencyTests(unittest.TestCase):
         )
         self.assertEqual(
             figure.layout.legend.title.text,
-            "Is Responder",
+            None,
         )
-        self.assertEqual({trace.name for trace in figure.data}, {"no", "yes"})
+        self.assertEqual(
+            {trace.name for trace in figure.data},
+            {"Non-Responder", "Responder"},
+        )
         self.assertEqual(len(figure.data), 10)
 
     def test_summary_filters_by_each_allowed_timepoint(self):
@@ -131,18 +134,12 @@ class FilteredRelativeFrequencyTests(unittest.TestCase):
         )
 
     def test_statistical_conclusions_uses_response_values(self):
-        conclusions = statistical_conclusions()
+        conclusions, population_results = statistical_conclusions()
 
         self.assertIn("Centered Log-Ratio (CLR)", conclusions)
         self.assertIn("Welch's t-tests", conclusions)
         self.assertNotIn("Dirichlet regression", conclusions)
         self.assertIn("Benjamini–Hochberg FDR correction", conclusions)
-        self.assertIn("b_cell:", conclusions)
-        comparison_lines = [
-            line
-            for line in conclusions.splitlines()
-            if ": treated mean CLR is " in line
-        ]
         lines = conclusions.splitlines()
         significance_conclusion = next(
             line
@@ -150,19 +147,30 @@ class FilteredRelativeFrequencyTests(unittest.TestCase):
             if line.startswith("Significant populations")
             or line.startswith("No population changes")
         )
-        self.assertEqual(len(comparison_lines), 5)
-        self.assertLess(
-            lines.index(significance_conclusion),
-            lines.index(comparison_lines[0]),
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(len(population_results), 5)
+        self.assertEqual(
+            population_results.columns.tolist(),
+            [
+                "Population",
+                "CLR effect (log-ratio units)",
+                "Direction",
+                "Significance",
+                "Raw p-value",
+            ],
         )
-        for line in comparison_lines:
-            self.assertRegex(
-                line,
-                r"treated mean CLR is \d+\.\d{3} log-ratio units "
-                r"(higher|lower|equal), "
-                r"(significant|not significant) "
-                r"\(raw p=\d+\.\d{3}, adjusted p=\d+\.\d{3}\)\.",
-            )
+        self.assertIn("b_cell", population_results["Population"].tolist())
+        self.assertTrue(
+            population_results["Direction"].isin(
+                ["higher", "lower", "equal"]
+            ).all()
+        )
+        self.assertTrue(
+            population_results["Significance"].isin(
+                ["significant", "not significant"]
+            ).all()
+        )
+        self.assertEqual(lines[1], significance_conclusion)
 
     def test_statistical_conclusions_rejects_zero_population_counts(self):
         populations = (
@@ -198,7 +206,7 @@ class FilteredRelativeFrequencyTests(unittest.TestCase):
             "statistical_analysis.multipletests",
             return_value=(None, [1.0] * 5, None, None),
         ) as correction:
-            conclusions = statistical_conclusions(
+            conclusions, population_results = statistical_conclusions(
                 correction_method="bonferroni"
             )
 
@@ -207,6 +215,7 @@ class FilteredRelativeFrequencyTests(unittest.TestCase):
             "bonferroni",
         )
         self.assertIn("Bonferroni correction", conclusions)
+        self.assertEqual(len(population_results), 5)
 
     def test_statistical_conclusions_rejects_unknown_correction(self):
         with self.assertRaisesRegex(ValueError, "correction_method"):

@@ -10,11 +10,18 @@ import plotly.express as px
 import plotly.graph_objects as go
 from scipy import stats
 from statsmodels.stats.multitest import multipletests
-from initial_analysis import display_relative_frequency_summary
+from initial_analysis import get_relative_frequency_summary
 
 
 DATABASE_PATH = Path(__file__).resolve().with_name("cytometry-data.db")
 TIMEPOINTS = ("0", "7", "14")
+STATISTICAL_RESULT_COLUMNS = (
+    "Population",
+    "CLR effect (log-ratio units)",
+    "Direction",
+    "Significance",
+    "Raw p-value",
+)
 
 
 def _clr_welch_tests(counts, responder):
@@ -46,14 +53,14 @@ def augmented_relative_frequency_summary(
     treatment: str,
     sample_type: str,
     database_path: str,
-):
+    ):
     """Return relative frequencies filtered by metadata and treatment time."""
     if time_from_treatment_start not in TIMEPOINTS:
         raise ValueError(
             "time_from_treatment_start must be one of '0', '7', or '14'"
         )
 
-    relative_frequencies = display_relative_frequency_summary(database_path)
+    relative_frequencies = get_relative_frequency_summary(database_path)
 
     with closing(sqlite3.connect(str(database_path))) as connection:
         sample_metadata = pd.read_sql_query(
@@ -142,13 +149,17 @@ def plot_response_frequency_by_time(
             ]
             if group.empty:
                 continue
+            legend_name = {
+                "no": "Non-Responder",
+                "yes": "Responder",
+            }.get(str(response).lower(), str(response))
             figure.add_trace(
                 go.Box(
                     x=[population] * len(group),
                     y=group["percentage"],
-                    name=str(response),
-                    legendgroup=str(response),
-                    offsetgroup=str(response),
+                    name=legend_name,
+                    legendgroup=legend_name,
+                    offsetgroup=legend_name,
                     marker_color=response_colors[response],
                     showlegend=population == populations[0],
                     boxpoints=False,
@@ -167,14 +178,13 @@ def plot_response_frequency_by_time(
 
     figure.update_layout(
         boxmode="group",
-        margin={"t": 0},
+        margin={"t": 48},
         xaxis={
             "title": "Population",
             "categoryorder": "array",
             "categoryarray": populations,
         },
         yaxis_title="Frequency (%)",
-        legend_title="Is Responder",
         template="plotly_white",
     )
     return figure
@@ -188,7 +198,7 @@ def statistical_conclusions(
     database_path=DATABASE_PATH,
     correction_method="fdr_bh",
 ):
-    """Return Welch-test responder effects on CLR-transformed populations."""
+    """Return a summary and a table of CLR-based responder comparisons."""
     correction_names = {
         "fdr_bh": "Benjamini–Hochberg FDR",
         "bonferroni": "Bonferroni",
@@ -217,7 +227,10 @@ def statistical_conclusions(
     )
     data = data.loc[data["response"].isin(("yes", "no"))]
     if data.empty:
-        return "No populations had data for both responders and non-responders."
+        return (
+            "No populations had data for both responders and non-responders.",
+            pd.DataFrame(columns=STATISTICAL_RESULT_COLUMNS),
+        )
 
     responses_per_sample = data.groupby("sample")["response"].nunique()
     if (responses_per_sample > 1).any():
@@ -248,7 +261,10 @@ def statistical_conclusions(
         "response"
     ].reindex(counts.index)
     if sample_responses.nunique() < 2:
-        return "No populations had data for both responders and non-responders."
+        return (
+            "No populations had data for both responders and non-responders.",
+            pd.DataFrame(columns=STATISTICAL_RESULT_COLUMNS),
+        )
     responder = (sample_responses == "yes").to_numpy(dtype=float)
     if (responder == 1).sum() < 2 or (responder == 0).sum() < 2:
         raise ValueError(
@@ -266,9 +282,8 @@ def statistical_conclusions(
         method=correction_method,
     )[1]
     correction_name = correction_names[correction_method]
-    lines = [
-        "Centered Log-Ratio (CLR) transformation with Welch's t-tests, "
-        f"{correction_name} correction:"
+    summary_lines = [
+        "Centered Log-Ratio (CLR) transformation with Welch's t-tests"
     ]
     significant = [
         population
@@ -278,17 +293,18 @@ def statistical_conclusions(
         if adjusted_p_value < 0.05
     ]
     if significant:
-        lines.append(
+        summary_lines.append(
             "Significant populations (adjusted p < 0.05): "
             + ", ".join(map(str, significant))
-            + ".\n"
+            + "."
         )
     else:
-        lines.append(
+        summary_lines.append(
             f"No population changes were significant after {correction_name} "
-            "correction (adjusted p < 0.05).\n"
+            "correction (adjusted p < 0.05)."
         )
 
+    result_rows = []
     for index, (population, p_value, adjusted_p_value) in enumerate(
         zip(populations, p_values, adjusted_p_values)
     ):
@@ -301,13 +317,19 @@ def statistical_conclusions(
             direction = "equal"
         is_significant = adjusted_p_value < 0.05
         status = "significant" if is_significant else "not significant"
-        lines.append(
-            f"{population}: treated mean CLR is "
-            f"{abs(effect):.3f} log-ratio units {direction}, "
-            f"{status} (raw p={p_value:.3f}, "
-            f"adjusted p={adjusted_p_value:.3f})."
+        result_rows.append(
+            {
+                "Population": population,
+                "CLR effect (log-ratio units)": effect,
+                "Direction": direction,
+                "Significance": status,
+                "Raw p-value": p_value,
+            }
         )
-    return "\n".join(lines)
+    return (
+        "\n".join(summary_lines),
+        pd.DataFrame(result_rows, columns=STATISTICAL_RESULT_COLUMNS),
+    )
 
 
 if __name__ == "__main__":
@@ -317,4 +339,8 @@ if __name__ == "__main__":
         ).head(10)
     )
     plot_response_frequency_by_time().show()
-    print(statistical_conclusions(correction_method = 'fdr_bh'))
+    summary, population_results = statistical_conclusions(
+        correction_method="fdr_bh"
+    )
+    print(summary)
+    print(population_results.to_string(index=False))
