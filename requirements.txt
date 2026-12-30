@@ -1,6 +1,0 @@
-numpy>=1.24
-pandas>=2.0
-plotly>=5.24
-scipy>=1.15
-statsmodels>=0.14
-streamlit>=1.49
